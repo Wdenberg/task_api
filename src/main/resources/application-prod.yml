@@ -1,0 +1,5 @@
+api:
+  security:
+    cookie:
+      secure: true
+      same-site: Strict

@@ -1,0 +1,5 @@
+api:
+  security:
+    cookie:
+      secure: false
+      same-site: Lax

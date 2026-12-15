@@ -22,7 +22,7 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private final TokenService tokenService;
     private final UserRepository userRepository;
-
+    private final CookieService cookieService;
 
 
     @Override
@@ -44,7 +44,6 @@ public class SecurityFilter extends OncePerRequestFilter {
 
         filterChain.doFilter(request, response);
     }
-
 
 
     private void authenticateUser(String token) {
@@ -88,19 +87,9 @@ public class SecurityFilter extends OncePerRequestFilter {
     }
 
 
-
     private String recoverToken(HttpServletRequest request) {
 
-        String authorization = request.getHeader("Authorization");
-
-
-        if (authorization == null ||
-                !authorization.startsWith("Bearer ")) {
-
-            return null;
-        }
-
-
-        return authorization.substring(7);
+        // Lê o access token do cookie HttpOnly (não mais do header Authorization Bearer)
+        return cookieService.getAccessTokenFromCookie(request);
     }
 }

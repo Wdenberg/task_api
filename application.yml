@@ -27,4 +27,11 @@ server:
 api:
   security:
     token:
-      secret: ${JWT_SECRET:sPnt9oUGP9PU5Na82twjvPPvlwaqtk8zM3UCs3Hs2X3}[cite:1]
+      secret: ${JWT_SECRET}
+    cookie:
+      access-token-name: ACCESS_TOKEN
+      refresh-token-name: REFRESH_TOKEN
+      path: /
+      domain:
+      secure: true
+      same-site: Lax

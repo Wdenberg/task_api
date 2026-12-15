@@ -7,9 +7,9 @@ services:
     container_name: todo-postgres
     restart: always
     environment:
-      POSTGRES_DB: tododb
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: 1992@Berg
+      POSTGRES_DB: ${POSTGRES_DB:tododb}
+      POSTGRES_USER: ${POSTGRES_USER:admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
@@ -33,11 +33,12 @@ services:
       - "8080:8080"
     environment:
       # Sobrescrevemos a URL do banco para apontar para o nome do container no Docker (postgres-db), e não mais 'localhost'!
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/tododb
-      SPRING_DATASOURCE_USERNAME: admin
-      SPRING_DATASOURCE_PASSWORD: 1992@Berg
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_DB:tododb}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:admin}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_SHOW_SQL: "true"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:prod}
     depends_on:
       postgres-db:
         condition: service_healthy
