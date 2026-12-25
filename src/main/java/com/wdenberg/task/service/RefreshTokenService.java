@@ -3,7 +3,10 @@ package com.wdenberg.task.service;
 import com.wdenberg.task.domain.model.RefreshToken;
 import com.wdenberg.task.domain.model.User;
 import com.wdenberg.task.domain.repository.RefreshTokenRepository;
-import com.wdenberg.task.domain.repository.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import com.wdenberg.task.infra.security.TokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,7 +16,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
+
 
 @Service
 @RequiredArgsConstructor
@@ -21,55 +24,51 @@ import java.util.stream.Collectors;
 public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
-    private final UserRepository userRepository;
     private final TokenService tokenService;
 
-    /**
-     * Gera um refresh token para o usuário, salva no banco e retorna a string JWT.
-     * Suporta múltiplos dispositivos (não revoga tokens anteriores por padrão).
-     */
-    @Transactional
-    public String createRefreshToken(User user, String userAgent, String ipAddress, String deviceName) {
-        String refreshTokenString = tokenService.generateRefreshToken(user);
-        String jti = tokenService.getJti(refreshTokenString);
-
-        LocalDateTime expiryDate = LocalDateTime.now()
-                .plusDays(tokenService.getRefreshTokenExpiration().toDays());
-
-        RefreshToken refreshToken = RefreshToken.builder()
-                .token(refreshTokenString)
-                .jti(jti)
-                .user(user)
-                .expiryDate(expiryDate)
-                .revoked(false)
-                .userAgent(userAgent)
-                .ipAddress(ipAddress)
-                .deviceName(deviceName)
-                .build();
-
-        refreshTokenRepository.save(refreshToken);
-        return refreshTokenString;
+    private static String hash(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    /**
-     * Valida se o refresh token existe no banco, não está revogado e não expirou.
-     * Retorna o RefreshToken se válido, ou Optional.empty() caso contrário.
-     */
-    public Optional<RefreshToken> validateRefreshToken(String refreshToken) {
-        Optional<RefreshToken> stored = refreshTokenRepository.findByToken(refreshToken);
-        return stored.filter(RefreshToken::isValid);
+    @Transactional
+    public TokenService.Tokens create(User user, String agent, String ip, String device) {
+        var session = RefreshToken.builder().user(user).userAgent(agent).ipAddress(ip)
+                .deviceName(device).jti(UUID.randomUUID().toString()).build();
+        var tokens = renew(session);
+        refreshTokenRepository.save(session);
+        return tokens;
     }
 
-    /**
-     * Revoga um refresh token específico (logout de uma sessão/dispositivo).
-     */
+    private TokenService.Tokens renew(RefreshToken session) {
+        var tokens = tokenService.issue(session.getUser().getId(), session.getJti());
+        session.setToken(hash(tokens.refresh()));
+        session.setExpiryDate(LocalDateTime.now().plus(TokenService.REFRESH));
+        return tokens;
+    }
+
+    // O bloqueio da linha permanece até o commit da troca do hash.
     @Transactional
-    public void revokeRefreshToken(String refreshToken) {
-        refreshTokenRepository.findByToken(refreshToken)
-                .ifPresent(rt -> {
-                    rt.setRevoked(true);
-                    refreshTokenRepository.save(rt);
-                });
+    public Optional<TokenService.Tokens> rotate(String token) {
+        return tokenService.verify(token, "refresh")
+                .flatMap(jwt -> refreshTokenRepository.findByToken(hash(token))
+                        .filter(RefreshToken::isValid)
+                        .filter(row -> row.getJti().equals(jwt.id())
+                                && row.getUser().getId().equals(jwt.userId())))
+                .map(this::renew);
+    }
+
+    @Transactional
+    public void logout(String access, String refresh) {
+        tokenService.verify(access, "access")
+                .flatMap(jwt -> refreshTokenRepository.findByJtiAndUserId(jwt.id(), jwt.userId()))
+                .or(() -> tokenService.verify(refresh, "refresh")
+                        .flatMap(jwt -> refreshTokenRepository.findByToken(hash(refresh))))
+                .ifPresent(row -> row.setRevoked(true));
     }
 
     /**
@@ -104,10 +103,4 @@ public class RefreshTokenService {
                 .orElse(false);
     }
 
-    /**
-     * Extrai o jti de um refresh token JWT para buscar no banco.
-     */
-    public String extractJti(String refreshToken) {
-        return tokenService.getJti(refreshToken);
-    }
 }

@@ -98,7 +98,7 @@ public class TaskServiceTest {
 
         assertThatThrownBy(() -> taskService.findById(randomId))
                 .isInstanceOf(TaskNotFoundException.class)
-                .hasMessageContaining("Tarefa Não Encontrada para o ID fornecido: " + randomId);
+                .hasMessageContaining("Tarefa não encontrada para o ID fornecido: " + randomId);
 
         verify(taskRepository, times(1)).findByIdAndUserId(randomId, mockUser.getId());
     }

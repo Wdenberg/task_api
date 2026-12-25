@@ -12,7 +12,7 @@ public record UpdateProfileRequest(
         String email,
 
         // A senha é opcional na atualização (caso o usuário queira trocar)
-        @Size(min = 6, message = "A senha deve ter no mínimo 6 caracteres")
+        @Size(min = 8, message = "A senha deve ter no mínimo 8 caracteres")
         String password
 ) {
 }

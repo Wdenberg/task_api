@@ -8,7 +8,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
+import com.wdenberg.task.service.RefreshTokenService;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,6 +21,7 @@ public class UserController {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService sessions;
 
 
     @GetMapping("/profile")
@@ -42,6 +44,7 @@ public class UserController {
 
     }
 
+    @Transactional
     @PutMapping("/profile")
     public ResponseEntity<UserProfileResponse> updateProfile(
             @AuthenticationPrincipal User user,
@@ -62,6 +65,7 @@ public class UserController {
         // Se o usuário enviou uma nova senha, faz o encode e atualiza
         if (request.password() != null && !request.password().isBlank()) {
             user.setPassword(passwordEncoder.encode(request.password()));
+            sessions.revokeAllRefreshTokensForUser(user.getId());
         }
 
         // Salva as alterações no banco de dados

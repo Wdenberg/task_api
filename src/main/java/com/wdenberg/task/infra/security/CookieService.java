@@ -48,7 +48,7 @@ public class CookieService {
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(cookieSecure)
-                .path(cookiePath)
+                .path(name.equals(refreshTokenCookieName) ? "/api/v1/auth" : cookiePath)
                 .sameSite(cookieSameSite)
                 .maxAge(Duration.ofSeconds(maxAgeSeconds));
 
@@ -72,13 +72,7 @@ public class CookieService {
     }
 
     private void clearCookie(HttpServletResponse response, String cookieName) {
-        ResponseCookie cookie = ResponseCookie.from(cookieName, "")
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .path(cookiePath)
-                .sameSite(cookieSameSite)
-                .maxAge(0)
-                .build();
+        ResponseCookie cookie = buildCookie(cookieName, "", 0);
         response.addHeader("Set-Cookie", cookie.toString());
     }
 

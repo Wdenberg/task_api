@@ -1,6 +1,6 @@
 package com.wdenberg.task.infra.security;
 
-import com.wdenberg.task.domain.repository.UserRepository;
+import com.wdenberg.task.domain.repository.RefreshTokenRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,88 +8,29 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-
 @Component
 @RequiredArgsConstructor
 public class SecurityFilter extends OncePerRequestFilter {
-
-
     private final TokenService tokenService;
-    private final UserRepository userRepository;
+    private final RefreshTokenRepository sessions;
     private final CookieService cookieService;
 
-
     @Override
-    protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain
-    ) throws ServletException, IOException {
-
-
-        String token = recoverToken(request);
-
-
-        if (token != null) {
-
-            authenticateUser(token);
-        }
-
-
-        filterChain.doFilter(request, response);
-    }
-
-
-    private void authenticateUser(String token) {
-
-        try {
-
-            String email = tokenService.validateToken(token);
-
-
-            if (email == null) {
-                return;
-            }
-
-
-            UserDetails user =
-                    userRepository.findByEmail(email);
-
-
-            if (user == null) {
-                return;
-            }
-
-
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            user,
-                            null,
-                            user.getAuthorities()
-                    );
-
-
-            SecurityContextHolder
-                    .getContext()
-                    .setAuthentication(authentication);
-
-
-        } catch (Exception exception) {
-
-            SecurityContextHolder.clearContext();
-        }
-    }
-
-
-    private String recoverToken(HttpServletRequest request) {
-
-        // Lê o access token do cookie HttpOnly (não mais do header Authorization Bearer)
-        return cookieService.getAccessTokenFromCookie(request);
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        tokenService.verify(cookieService.getAccessTokenFromCookie(request), "access")
+                .flatMap(session -> sessions.findByJtiAndUserId(session.id(), session.userId()))
+                .filter(session -> session.isValid())
+                .ifPresent(session -> {
+                    var user = session.getUser();
+                    SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
+                });
+        chain.doFilter(request, response);
     }
 }

@@ -3,7 +3,7 @@ package com.wdenberg.task.controller;
 import com.wdenberg.task.domain.model.User;
 import com.wdenberg.task.domain.repository.UserRepository;
 import com.wdenberg.task.dto.AuthenticationRequest;
-import com.wdenberg.task.dto.LogoutRequest;
+import org.springframework.security.web.csrf.CsrfToken;
 import com.wdenberg.task.dto.RegisterRequest;
 import com.wdenberg.task.infra.security.CookieService;
 import com.wdenberg.task.infra.security.TokenService;
@@ -17,7 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,7 +29,6 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
-    private final TokenService tokenService;
     private final RefreshTokenService refreshTokenService;
     private final CookieService cookieService;
     private final PasswordEncoder passwordEncoder;
@@ -52,80 +51,25 @@ public class AuthController {
         String ipAddress = extractIpAddress(httpRequest);
         String deviceName = httpRequest.getHeader("X-Device-Name");
 
-        // Gera access token (curto, 15 min) e refresh token (longo, 7 dias)
-        String accessToken = tokenService.generateAccessToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(
-                user, userAgent, ipAddress, deviceName
-        );
-
-        // Define os cookies HttpOnly + Secure + SameSite na resposta
-        cookieService.setAccessTokenCookie(
-                response,
-                accessToken,
-                (int) tokenService.getAccessTokenExpiration().getSeconds()
-        );
-        cookieService.setRefreshTokenCookie(
-                response,
-                refreshToken,
-                (int) tokenService.getRefreshTokenExpiration().getSeconds()
-        );
-
+        setCookies(response, refreshTokenService.create(user, userAgent, ipAddress, deviceName));
         return ResponseEntity.ok().build();
     }
 
+    @GetMapping("/csrf")
+    public CsrfToken csrf(CsrfToken token) {
+        return token;
+    }
+
+    private void setCookies(HttpServletResponse response, TokenService.Tokens tokens) {
+        cookieService.setAccessTokenCookie(response, tokens.access(), (int) TokenService.ACCESS.toSeconds());
+        cookieService.setRefreshTokenCookie(response, tokens.refresh(), (int) TokenService.REFRESH.toSeconds());
+    }
 
     @PostMapping("/refresh")
-    public ResponseEntity<Void> refresh(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) {
-
-        // Lê o refresh token do cookie HttpOnly
-        String refreshToken = cookieService.getRefreshTokenFromCookie(request);
-        if (refreshToken == null) {
-            // Não há refresh token: limpa qualquer cookie residual e retorna 401
-            cookieService.clearAccessTokenCookie(response);
-            cookieService.clearRefreshTokenCookie(response);
-            return ResponseEntity.status(401).build();
-        }
-
-        // Valida o refresh token no banco (existe, não revogado, não expirado)
-        var stored = refreshTokenService.validateRefreshToken(refreshToken);
-        if (stored.isEmpty()) {
-            // Refresh token inválido: limpa cookies e retorna 401
-            cookieService.clearAccessTokenCookie(response);
-            cookieService.clearRefreshTokenCookie(response);
-            return ResponseEntity.status(401).build();
-        }
-
-        User user = stored.get().getUser();
-
-        // Captura informações do novo dispositivo para a rotação
-        String userAgent = request.getHeader("User-Agent");
-        String ipAddress = extractIpAddress(request);
-        String deviceName = request.getHeader("X-Device-Name");
-
-        // Refresh token rotation: revoga o usado e cria um novo com dados do dispositivo atual
-        refreshTokenService.revokeRefreshToken(refreshToken);
-        String newRefreshToken = refreshTokenService.createRefreshToken(
-                user, userAgent, ipAddress, deviceName
-        );
-
-        // Gera um novo access token
-        String newAccessToken = tokenService.generateAccessToken(user);
-
-        // Define os novos cookies na resposta
-        cookieService.setAccessTokenCookie(
-                response,
-                newAccessToken,
-                (int) tokenService.getAccessTokenExpiration().getSeconds()
-        );
-        cookieService.setRefreshTokenCookie(
-                response,
-                newRefreshToken,
-                (int) tokenService.getRefreshTokenExpiration().getSeconds()
-        );
-
+    public ResponseEntity<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
+        var tokens = refreshTokenService.rotate(cookieService.getRefreshTokenFromCookie(request));
+        if (tokens.isEmpty()) return ResponseEntity.status(401).build();
+        setCookies(response, tokens.get());
         return ResponseEntity.ok().build();
     }
 
@@ -147,33 +91,23 @@ public class AuthController {
 
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            @AuthenticationPrincipal UserDetails userDetails
-    ) {
-
-        // Revoga o refresh token presente no cookie (se houver)
-        String refreshToken = cookieService.getRefreshTokenFromCookie(request);
-        if (refreshToken != null) {
-            refreshTokenService.revokeRefreshToken(refreshToken);
-        }
-
-        // Se o usuário estiver autenticado, revoga todos os seus refresh tokens (logout em todos os dispositivos)
-        if (userDetails != null) {
-            UserDetails found = userRepository.findByEmail(userDetails.getUsername());
-            if (found instanceof User user) {
-                refreshTokenService.revokeAllRefreshTokensForUser(user.getId());
-            }
-        }
-
-        // Limpa os cookies do cliente
-        cookieService.clearAccessTokenCookie(response);
-        cookieService.clearRefreshTokenCookie(response);
-
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+        refreshTokenService.logout(cookieService.getAccessTokenFromCookie(request),
+                cookieService.getRefreshTokenFromCookie(request));
+        return clearCookies(response);
     }
 
+    @PostMapping("/logout-all")
+    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal User user, HttpServletResponse response) {
+        refreshTokenService.revokeAllRefreshTokensForUser(user.getId());
+        return clearCookies(response);
+    }
+
+    private ResponseEntity<Void> clearCookies(HttpServletResponse response) {
+        cookieService.clearAccessTokenCookie(response);
+        cookieService.clearRefreshTokenCookie(response);
+        return ResponseEntity.noContent().build();
+    }
 
     @PostMapping("/register")
     public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest registerRequest) {
