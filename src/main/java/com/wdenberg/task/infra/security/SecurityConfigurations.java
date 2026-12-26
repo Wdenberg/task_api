@@ -1,5 +1,6 @@
 package com.wdenberg.task.infra.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -77,6 +78,8 @@ public class SecurityConfigurations {
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(jwtAuthenticationEntryPoint)
                         .accessDeniedHandler(jwtAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
+                        // Só o encaminhamento interno de erros: sem isto, 400 e 500 chegam ao cliente como 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register",

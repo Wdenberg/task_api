@@ -24,8 +24,10 @@ public class AuthService {
     public RefreshTokenService.Issued login(AuthenticationRequest request, String agent, String ip, String device) {
         var credentials = UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password());
         var user = (User) authentication.authenticate(credentials).getPrincipal();
+        // O BCrypt já conferiu a senha digitada. Este é o hash lido do banco, não o texto plano.
+        String verifiedHash = user.getPassword();
         // Confirme sob lock que a senha verificada ainda é a atual, antes de criar a sessão.
-        users.lockAuthenticatedUser(user.getId(), user.getEmail(), user.getPassword())
+        users.lockAuthenticatedUser(user.getId(), user.getEmail(), verifiedHash)
                 .orElseThrow(() -> new BadCredentialsException("Credenciais inválidas"));
         return sessions.create(user, agent, ip, device);
     }
