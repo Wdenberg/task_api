@@ -112,7 +112,7 @@ Use `/api/v1/users/profile/photo` com o Bearer da conta autenticada. O campo `ph
 | PUT | Substituir | 204 | 404 sem foto |
 | DELETE | Remover | 204 | 404 sem foto |
 
-Em POST e PUT, envie `multipart/form-data` com o campo `file`. São aceitos JPEG e PNG de até 5 MiB, com até 4096 pixels por lado e 8 milhões de pixels no total. O PostgreSQL guarda o arquivo original, incluindo eventuais metadados. Envie o cabeçalho CSRF nas operações de escrita.
+Em POST e PUT, envie `multipart/form-data` com o campo `file`. São aceitos JPEG e PNG de até 15 MiB, com até 12000 pixels por lado e 50 megapixels. O servidor aplica a rotação da câmera, reduz a imagem para no máximo 1024 pixels por lado e a regrava sem os metadados originais, como a localização GPS. Arquivos recusados retornam `application/problem+json` com o motivo em `detail`. Envie o cabeçalho CSRF nas operações de escrita.
 
 ```javascript
 const form = new FormData()

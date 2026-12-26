@@ -2,6 +2,7 @@ package com.wdenberg.task.exception;
 
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -24,8 +25,8 @@ public class GlobalExeceptionHendler  {
     ){ }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Void> uploadTooLarge() {
-        return ResponseEntity.status(413).build();
+    public ProblemDetail uploadTooLarge() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "O arquivo deve ter no máximo 15 MB.");
     }
 
     @ExceptionHandler(TaskNotFoundException.class)

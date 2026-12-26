@@ -1,8 +1,8 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      max-file-size: 15MB
+      max-request-size: 16MB
   application:
     name: todo-list-api
 
@@ -29,6 +29,9 @@ spring:
 
 server:
   port: ${PORT:8080}
+  tomcat:
+    # Lê o restante de um upload recusado, para o cliente receber o 413 em vez de conexão encerrada.
+    max-swallow-size: 40MB
 
 api:
   security:

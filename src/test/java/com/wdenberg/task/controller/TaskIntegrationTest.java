@@ -349,16 +349,19 @@ class TaskIntegrationTest extends TaskApplicationTests {
         assertThat(owner.get().uri("/api/v1/users/profile").retrieve().body(Map.class).get("photoUrl"))
                 .isEqualTo(PHOTO);
         assertThat(upload(owner.put().uri(PHOTO), new byte[]{1, 2, 3})).isEqualTo(415);
-        assertThat(upload(owner.put().uri(PHOTO), new byte[5 * 1024 * 1024 + 1])).isEqualTo(413);
-        assertThat(owner.get().uri(PHOTO).retrieve().body(byte[].class)).isEqualTo(png);
-        assertThat(upload(owner.put().uri(PHOTO), jpeg)).isEqualTo(204);
+        assertThat(upload(owner.put().uri(PHOTO), new byte[15 * 1024 * 1024 + 1])).isEqualTo(413);
+        var kept = owner.get().uri(PHOTO).retrieve().toEntity(byte[].class);
+        assertThat(kept.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_PNG);
+        assertThat(ImageIO.read(new java.io.ByteArrayInputStream(kept.getBody())).getWidth()).isEqualTo(2);
+        // JPEG válido completado até 14 MB: abaixo do limite de envio e acima do limite da coluna.
+        assertThat(upload(owner.put().uri(PHOTO), java.util.Arrays.copyOf(jpeg, 14 * 1024 * 1024))).isEqualTo(204);
         setup(); // Segunda conta com cookies próprios
         int status = restClient.get().uri(PHOTO).exchange((req, res) -> res.getStatusCode().value());
         assertThat(status).isEqualTo(404);
         assertThat(upload(restClient.put().uri(PHOTO), png)).isEqualTo(404);
         var response = owner.get().uri(PHOTO).retrieve().toEntity(byte[].class);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_JPEG);
-        assertThat(response.getBody()).isEqualTo(jpeg);
+        assertThat(ImageIO.read(new java.io.ByteArrayInputStream(response.getBody())).getWidth()).isEqualTo(2);
         owner.delete().uri(PHOTO).retrieve().toBodilessEntity();
         status = owner.get().uri(PHOTO).exchange((req, res) -> res.getStatusCode().value());
         assertThat(status).isEqualTo(404);

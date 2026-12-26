@@ -6,10 +6,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.net.URI;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,8 +24,13 @@ public class ProfilePhotoController {
     private final ProfilePhotoService photos;
 
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Void> invalidPhoto(ResponseStatusException ex) {
-        return ResponseEntity.status(ex.getStatusCode()).build();
+    public ProblemDetail invalidPhoto(ResponseStatusException ex) {
+        return ProblemDetail.forStatusAndDetail(ex.getStatusCode(), ex.getReason());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ProblemDetail missingFile() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Envie a imagem no campo \"file\".");
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
