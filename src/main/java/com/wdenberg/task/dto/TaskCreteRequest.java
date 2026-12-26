@@ -5,7 +5,7 @@ import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record TaskCreteRequest(
 
@@ -18,11 +18,11 @@ public record TaskCreteRequest(
         TaskPriority priority,
 
         @FutureOrPresent(message = "A Data de conclusão deve ser no presente ou no futuro")
-        LocalDateTime dueDate
+        Instant dueDate
 ) {
 
         // Construtor secundário para manter compatibilidade com 3 parâmetros
-        public TaskCreteRequest(String title, String description, LocalDateTime dueDate) {
+        public TaskCreteRequest(String title, String description, Instant dueDate) {
                 this(title, description, TaskPriority.MEDIUM, dueDate);
         }
 }

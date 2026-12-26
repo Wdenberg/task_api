@@ -74,56 +74,15 @@ public class SecurityConfigurations {
                         )
                 )
 
-                .exceptionHandling(exception -> exception
-
-                        // JWT ausente, inválido ou expirado
-                        .authenticationEntryPoint(
-                                jwtAuthenticationEntryPoint
-                        )
-
-                        // Usuário autenticado sem permissão
-                        .accessDeniedHandler(
-                                (request, response, accessDeniedException) -> {
-
-                                    response.setStatus(403);
-                                    response.setContentType(
-                                            "application/json;charset=UTF-8"
-                                    );
-
-                                    response.getWriter().write("""
-                                    {
-                                        "status":403,
-                                        "message":"Acesso negado"
-                                    }
-                                    """);
-                                }
-                        )
-                )
-
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                        .accessDeniedHandler(jwtAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
-
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/v1/auth/login"
-                        ).permitAll()
-
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/v1/auth/register"
-                        ).permitAll()
-
-                        .requestMatchers(
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/v3/api-docs/**"
-                        ).permitAll()
-
-                        .anyRequest().authenticated()
-                )
-
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register",
+                                "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        .anyRequest().authenticated())
                 .addFilterBefore(
                         securityFilter,
                         UsernamePasswordAuthenticationFilter.class

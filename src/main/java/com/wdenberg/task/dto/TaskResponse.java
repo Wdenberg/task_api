@@ -4,7 +4,7 @@ import com.wdenberg.task.domain.model.Task;
 import com.wdenberg.task.domain.model.TaskPriority;
 import com.wdenberg.task.domain.model.TaskStatus;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,9 +14,9 @@ public record TaskResponse(
         String description,
         TaskStatus status,
         TaskPriority priority,
-        LocalDateTime dueDate,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        Instant dueDate,
+        Instant createdAt,
+        Instant updatedAt,
         List<SubtaskResponse> subtasks
 ) {
     public static TaskResponse fromEntity(Task task) {

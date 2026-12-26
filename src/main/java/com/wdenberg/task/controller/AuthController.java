@@ -1,58 +1,46 @@
 package com.wdenberg.task.controller;
 
 import com.wdenberg.task.domain.model.User;
-import com.wdenberg.task.domain.repository.UserRepository;
 import com.wdenberg.task.dto.AuthenticationRequest;
-import org.springframework.security.web.csrf.CsrfToken;
 import com.wdenberg.task.dto.RegisterRequest;
+import com.wdenberg.task.dto.TokenResponse;
 import com.wdenberg.task.infra.security.CookieService;
 import com.wdenberg.task.infra.security.TokenService;
+import org.springframework.security.core.Authentication;
+import com.wdenberg.task.service.AuthService;
 import com.wdenberg.task.service.RefreshTokenService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
-@Tag(name = "Autenticação", description = "Endpoints para Login, registro, refresh e logout de Usuários (JWT em Cookie HttpOnly)")
+@Tag(name = "Autenticação", description = "Login, renovação e revogação de sessões")
 public class AuthController {
-
-    private final AuthenticationManager authenticationManager;
-    private final UserRepository userRepository;
-    private final RefreshTokenService refreshTokenService;
-    private final CookieService cookieService;
-    private final PasswordEncoder passwordEncoder;
-
+    private final AuthService auth;
+    private final RefreshTokenService sessions;
+    private final CookieService cookies;
 
     @PostMapping("/login")
-    public ResponseEntity<Void> login(
-            @RequestBody @Valid AuthenticationRequest request,
-            HttpServletRequest httpRequest,
-            HttpServletResponse response
-    ) {
+    public ResponseEntity<TokenResponse> login(@RequestBody @Valid AuthenticationRequest request,
+            HttpServletRequest http, HttpServletResponse response) {
+        return issued(auth.login(request, limit(http.getHeader("User-Agent"), 500),
+                limit(http.getRemoteAddr(), 45), limit(http.getHeader("X-Device-Name"), 200)), response);
+    }
 
-        var usernamePassword = new UsernamePasswordAuthenticationToken(request.email(), request.password());
-        var auth = this.authenticationManager.authenticate(usernamePassword);
-
-        User user = (User) auth.getPrincipal();
-
-        // Captura informações do dispositivo para rastreamento de sessão
-        String userAgent = httpRequest.getHeader("User-Agent");
-        String ipAddress = extractIpAddress(httpRequest);
-        String deviceName = httpRequest.getHeader("X-Device-Name");
-
-        setCookies(response, refreshTokenService.create(user, userAgent, ipAddress, deviceName));
-        return ResponseEntity.ok().build();
+    private String limit(String value, int length) {
+        return value == null || value.length() <= length ? value : value.substring(0, length);
     }
 
     @GetMapping("/csrf")
@@ -60,71 +48,39 @@ public class AuthController {
         return token;
     }
 
-    private void setCookies(HttpServletResponse response, TokenService.Tokens tokens) {
-        cookieService.setAccessTokenCookie(response, tokens.access(), (int) TokenService.ACCESS.toSeconds());
-        cookieService.setRefreshTokenCookie(response, tokens.refresh(), (int) TokenService.REFRESH.toSeconds());
-    }
-
     @PostMapping("/refresh")
-    public ResponseEntity<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
-        var tokens = refreshTokenService.rotate(cookieService.getRefreshTokenFromCookie(request));
-        if (tokens.isEmpty()) return ResponseEntity.status(401).build();
-        setCookies(response, tokens.get());
-        return ResponseEntity.ok().build();
+    public ResponseEntity<TokenResponse> refresh(HttpServletRequest request, HttpServletResponse response) {
+        var tokens = sessions.rotate(cookies.read(request))
+                .orElseThrow(() -> new BadCredentialsException("Sessão inválida"));
+        return issued(tokens, response);
     }
 
-    /**
-     * Extrai o endereço IP do cliente considerando proxies (X-Forwarded-For).
-     */
-    private String extractIpAddress(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            // Pega o primeiro IP da cadeia (cliente original)
-            return xForwardedFor.split(",")[0].trim();
-        }
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isEmpty()) {
-            return xRealIp.trim();
-        }
-        return request.getRemoteAddr();
+    private ResponseEntity<TokenResponse> issued(RefreshTokenService.Issued tokens, HttpServletResponse response) {
+        long remaining = tokens.deadline().getEpochSecond() - Instant.now().getEpochSecond();
+        cookies.write(response, tokens.refresh(), Math.max(0, remaining));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(tokens.access());
     }
-
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
-        refreshTokenService.logout(cookieService.getAccessTokenFromCookie(request),
-                cookieService.getRefreshTokenFromCookie(request));
-        return clearCookies(response);
+    public ResponseEntity<Void> logout(Authentication auth, HttpServletRequest request, HttpServletResponse response) {
+        var bearer = auth != null && auth.getDetails() instanceof TokenService.Session session ? session : null;
+        if (sessions.logout(cookies.read(request), bearer)) return clear(response);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/logout-all")
     public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal User user, HttpServletResponse response) {
-        refreshTokenService.revokeAllRefreshTokensForUser(user.getId());
-        return clearCookies(response);
+        sessions.revokeAllRefreshTokensForUser(user.getId());
+        return clear(response);
     }
 
-    private ResponseEntity<Void> clearCookies(HttpServletResponse response) {
-        cookieService.clearAccessTokenCookie(response);
-        cookieService.clearRefreshTokenCookie(response);
+    private ResponseEntity<Void> clear(HttpServletResponse response) {
+        cookies.write(response, "", 0);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/register")
-    public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest registerRequest) {
-        if (this.userRepository.findByEmail(registerRequest.email()) != null) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        String encryptedPassword = passwordEncoder.encode(registerRequest.password());
-
-        User newUser = User.builder()
-                .name(registerRequest.name())
-                .email(registerRequest.email())
-                .password(encryptedPassword)
-                .build();
-
-        this.userRepository.save(newUser);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest request) {
+        return auth.register(request) ? ResponseEntity.ok().build() : ResponseEntity.badRequest().build();
     }
-
 }

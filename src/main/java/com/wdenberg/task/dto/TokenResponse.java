@@ -1,7 +1,5 @@
 package com.wdenberg.task.dto;
 
-public record TokenResponse(
-        String accessToken,
-        String refreshToken
-) {
-}
+import java.util.UUID;
+
+public record TokenResponse(String accessToken, String tokenType, UUID sessionId) {}

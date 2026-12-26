@@ -6,7 +6,7 @@ import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record TaskUpdateRequest(
         @NotBlank(message = "O Titulo é Obrigatorio")
@@ -20,6 +20,6 @@ public record TaskUpdateRequest(
         TaskPriority priority,
 
         @FutureOrPresent(message = "A Data de conclusão deve ser no presente ou no futuro")
-        LocalDateTime dueDate
+        Instant dueDate
 ) {
 }

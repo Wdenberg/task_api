@@ -30,7 +30,7 @@ public interface TaskRepository  extends JpaRepository<Task, UUID> {
     List<Task> findByTitleContainsIgnoreCase(String title);
 
     // Buascar Task Atrasadas
-    List<Task> findByDueDateBeforeAndStatusNot(java.time.LocalDateTime now, TaskStatus status);
+    List<Task> findByDueDateBeforeAndStatusNot(java.time.Instant now, TaskStatus status);
 
      */
 }

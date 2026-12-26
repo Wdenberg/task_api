@@ -16,10 +16,10 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI customOpenAPI(){
         return new OpenAPI()
-                .components(new Components().addSecuritySchemes("access-cookie",
+                .components(new Components().addSecuritySchemes("access-bearer",
 
-                        new SecurityScheme().type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE).name("ACCESS_TOKEN")
-                        )).addSecurityItem(new SecurityRequirement().addList("access-cookie"))
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")
+                        )).addSecurityItem(new SecurityRequirement().addList("access-bearer"))
                 .info(new Info()
                         .title("To-Do List Api - Java 21 LTS")
                         .version("1.0.0")

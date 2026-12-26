@@ -8,7 +8,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.time.LocalDateTime;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -16,16 +17,21 @@ import java.util.Map;
 public class GlobalExeceptionHendler  {
 
     public record ErroResponse(
-            LocalDateTime timestamp,
+            Instant timestamp,
             int staus,
             String error,
             Object message
     ){ }
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Void> uploadTooLarge() {
+        return ResponseEntity.status(413).build();
+    }
+
     @ExceptionHandler(TaskNotFoundException.class)
     public ResponseEntity<ErroResponse> hendeleTaskNotFund(TaskNotFoundException exception){
         ErroResponse error  = new ErroResponse(
-                LocalDateTime.now(),
+                Instant.now(),
                 HttpStatus.NOT_FOUND.value(),
                 "Not Found",
                 exception.getMessage()
@@ -40,7 +46,7 @@ public class GlobalExeceptionHendler  {
             errors.put(fieldError.getField(), fieldError.getDefaultMessage());
         }
         ErroResponse error = new ErroResponse(
-                LocalDateTime.now(),
+                Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 "Validation Error",
                 errors
@@ -51,14 +57,14 @@ public class GlobalExeceptionHendler  {
 
 /*
 {
-    "timestamp": "2025-07-20T15:30:20",
+    "timestamp": "2025-07-20T15:30:20Z",
     "status": 404,
     "error": "Not Found",
     "message": "Task não encontrada"
 }
 
 {
-    "timestamp": "2025-07-20T15:40:22",
+    "timestamp": "2025-07-20T15:40:22Z",
     "status": 400,
     "error": "Validation Error",
     "message": {

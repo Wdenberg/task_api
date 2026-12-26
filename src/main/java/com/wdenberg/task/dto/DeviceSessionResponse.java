@@ -1,6 +1,6 @@
 package com.wdenberg.task.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record DeviceSessionResponse(
@@ -8,8 +8,8 @@ public record DeviceSessionResponse(
         String deviceName,
         String userAgent,
         String ipAddress,
-        LocalDateTime createdAt,
-        LocalDateTime expiryDate,
+        Instant createdAt,
+        Instant expiryDate,
         boolean revoked,
         boolean expired,
         boolean active

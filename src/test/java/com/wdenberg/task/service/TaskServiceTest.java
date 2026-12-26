@@ -19,7 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,7 +64,7 @@ public class TaskServiceTest {
                 "Estudando TestContainer",
                 "Criando Testes de Integração",
                 TaskPriority.MEDIUM,
-                LocalDateTime.now().plusDays(2)
+                Instant.now().plus(Duration.ofDays(2))
         );
 
         Task saveTask = Task.builder()
@@ -74,7 +75,7 @@ public class TaskServiceTest {
                 .status(TaskStatus.PENDING)
                 .priority(TaskPriority.MEDIUM)
                 .user(mockUser)
-                .createdAt(LocalDateTime.now())
+                .createdAt(Instant.now())
                 .build();
 
         when(taskRepository.save(any(Task.class))).thenReturn(saveTask);

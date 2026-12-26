@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.wdenberg.task.service.RefreshTokenService;
+import com.wdenberg.task.service.ProfilePhotoService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -22,26 +23,16 @@ public class UserController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService sessions;
+    private final ProfilePhotoService photos;
 
+    private UserProfileResponse profile(User user) {
+        return new UserProfileResponse(user.getId(), user.getName(), user.getEmail(), user.getCreatedAt(),
+                photos.exists(user.getId()) ? ProfilePhotoController.PATH : null);
+    }
 
     @GetMapping("/profile")
-    public ResponseEntity<UserProfileResponse> getProfile(@AuthenticationPrincipal User user){
-
-
-
-        if(user == null){
-            return ResponseEntity.notFound().build();
-        }
-
-      UserProfileResponse response = new UserProfileResponse(
-            user.getId(),
-            user.getName(),
-            user.getEmail(),
-            user.getCreatedAt()
-        );
-
-        return ResponseEntity.ok(response);
-
+    public ResponseEntity<UserProfileResponse> getProfile(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(profile(user));
     }
 
     @Transactional
@@ -50,6 +41,7 @@ public class UserController {
             @AuthenticationPrincipal User user,
             @RequestBody @jakarta.validation.Valid UpdateProfileRequest request
     ) {
+        user = userRepository.findLockedById(user.getId()).orElseThrow();
         // Verifica se o novo e-mail já pertence a outro usuário cadastrado no banco
         if (!user.getEmail().equalsIgnoreCase(request.email())) {
             var existingUser = userRepository.findByEmail(request.email());
@@ -71,15 +63,6 @@ public class UserController {
         // Salva as alterações no banco de dados
         userRepository.save(user);
 
-        // Retorna o perfil atualizado
-        UserProfileResponse response = new UserProfileResponse(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getCreatedAt()
-        );
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(profile(user));
     }
 }
-

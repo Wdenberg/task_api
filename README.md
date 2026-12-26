@@ -67,36 +67,67 @@ Exporte as variáveis do arquivo `.env` no terminal ou configure-as na IDE. Dê 
 
 ### Autenticação no navegador
 
-Em `CORS_ALLOWED_ORIGINS`, liste apenas origens confiáveis do frontend, separadas por vírgulas, com protocolo e porta quando necessário. Use o mesmo hostname para frontend e API no desenvolvimento. Em produção, use HTTPS e frontend no mesmo site da API (`SameSite=Strict`).
+O login abre uma sessão de até **168 horas** no PostgreSQL. A API entrega um access JWT de até 15 minutos em JSON e um refresh opaco em cookie HttpOnly. O cliente guarda o access apenas em memória e envia `Authorization: Bearer <accessToken>`. Cada renovação troca os dois tokens e preserva o prazo do login. Ao recarregar a página, a primeira chamada protegida restaura o acesso usando o cookie.
 
-Antes do primeiro POST, obtenha o token CSRF com uma requisição GET. O navegador mantém os cookies HttpOnly. Envie o valor recebido no JSON em todo POST, PUT, PATCH e DELETE, inclusive no cadastro, login, refresh e logout.
+| Operação | Entrada | Sucesso |
+| --- | --- | --- |
+| `GET /api/v1/auth/csrf` | Credenciais de cookie habilitadas | 200 com `headerName` e `token` |
+| `POST /api/v1/auth/login` | JSON com `email` e `password`, CSRF | 200 com `accessToken`, `tokenType`, `sessionId` e cookie de refresh |
+| `POST /api/v1/auth/refresh` | Cookie de refresh e CSRF | 200 com novo acesso e novo cookie |
+| `POST /api/v1/auth/logout` | Cookie de refresh ou Bearer, com CSRF | 204, inclusive se a sessão já terminou |
+| `POST /api/v1/auth/logout-all` | Bearer válido e CSRF | 204 e encerramento das sessões da conta |
 
-```js
-const api = "http://localhost:8080/api/v1"
-const options = { credentials: "include" }
-const response = await fetch(api + "/auth/csrf", options)
-if (!response.ok) throw new Error("Falha ao obter CSRF")
-const { headerName, token } = await response.json()
+Compartilhe uma instância do módulo entre os componentes da aplicação. O módulo usa Fetch e também funciona em React.
 
-async function login(email, password) {
-  return fetch(api + "/auth/login", {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", [headerName]: token },
-    body: JSON.stringify({ email, password })
-  })
-}
+```javascript
+import { createApiClient } from "./frontend/api-client.mjs"
+
+const api = createApiClient("http://localhost:8080/api/v1")
+await api.login(email, password)
+
+const [profile, tasks] = await Promise.all([
+  api.request("users/profile").then(response => response.json()),
+  api.request("tasks").then(response => response.json())
+])
+await api.logout()
 ```
 
-- Envie `credentials: "include"` também nas leituras. Se o cookie CSRF se perder, obtenha um novo token.
-- Após 401 por expiração do acesso (15 minutos), faça uma única chamada a `POST /api/v1/auth/refresh` e repita a requisição original uma vez. O refresh dura 7 dias e é substituído a cada uso. Em caso de 401 na renovação, solicite novo login.
-- `POST /api/v1/auth/logout` encerra a sessão atual. `POST /api/v1/auth/logout-all` exige acesso válido e encerra todas. Trocar a senha também encerra todas as sessões.
-- A migração V7 invalida sessões antigas. Antes de atualizar um banco existente sem histórico Flyway, faça backup e confira o esquema e a versão de referência. A aplicação não assume automaticamente uma versão para bancos já preenchidos.
+O cliente obtém o CSRF e inclui o cabeçalho em operações de escrita. Requisições simultâneas aguardam uma única renovação por aba. Um 401 de acesso permite uma repetição com o novo Bearer. Um 401 na renovação exige login. Um 403 chega ao chamador. Para escritas, use corpos reutilizáveis como strings JSON, Blob ou FormData. Web Locks serializa as operações de sessão entre abas da mesma origem quando disponível. Sem Web Locks, a fila cobre uma aba. Dois usos efetivos do mesmo refresh encerram a sessão. Uma resposta de refresh perdida também pode exigir novo login.
+
+O relatório inclui as decisões de transporte, o plano de migração, os arquivos completos e o checklist de produção. [Auditoria de autenticação](docs/autenticacao.md)
 
 ### 📚 Documentação da API (Swagger)
 Somente com o perfil `dev`, a documentação interativa e viva da API estará disponível através do Swagger UI.
 
 👉 Acesse no navegador: http://localhost:8080/swagger-ui.html
+
+### Foto de perfil
+
+Use `/api/v1/users/profile/photo` com o Bearer da conta autenticada. O campo `photoUrl` de `GET /api/v1/users/profile` aponta para essa rota quando há foto e vale `null` quando não há. A URL é privada e sempre representa a conta da sessão atual.
+
+| Método | Operação | Sucesso | Caso especial |
+| --- | --- | --- | --- |
+| POST | Cadastrar | 201 | 409 se já existir |
+| GET | Baixar imagem | 200 | 404 sem foto |
+| PUT | Substituir | 204 | 404 sem foto |
+| DELETE | Remover | 204 | 404 sem foto |
+
+Em POST e PUT, envie `multipart/form-data` com o campo `file`. São aceitos JPEG e PNG de até 5 MiB, com até 4096 pixels por lado e 8 milhões de pixels no total. O PostgreSQL guarda o arquivo original, incluindo eventuais metadados. Envie o cabeçalho CSRF nas operações de escrita.
+
+```javascript
+const form = new FormData()
+form.append("file", input.files[0])
+const response = await api.request("users/profile/photo", {
+  method: profile.photoUrl ? "PUT" : "POST",
+  body: form
+})
+```
+
+### Datas e horários
+
+Envie `dueDate` em ISO 8601 com fuso explícito. Por exemplo, `2099-01-10T23:30:00-03:00` retorna como `2099-01-11T02:30:00Z`. A API responde em UTC e pode incluir frações de segundo. O PostgreSQL armazena os instantes em `TIMESTAMPTZ`.
+
+Antes de aplicar a migração V8 em um banco existente, configure `LEGACY_TIME_ZONE` com o fuso da JVM que gravou os dados antigos. O padrão local é `America/Recife` e o Docker Compose usa `UTC`. Um valor incorreto desloca os horários antigos. Se várias aplicações gravaram em fusos diferentes, revise os registros antes de migrar.
 
 ### 🧪 Como Executar os Testes
 O projeto conta com cobertura de testes unitários (Mockito) para a camada de regras de negócio e testes de integração utilizando Testcontainers.

@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -22,21 +22,18 @@ public class RefreshToken {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 500)
-    private String token;
-
-    @Column(name = "jti", nullable = false, unique = true, length = 255)
-    private String jti;
+    @Column(name = "current_digest", nullable = false, unique = true, length = 500)
+    private String currentDigest;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(nullable = false)
-    private LocalDateTime expiryDate;
+    @Column(nullable = false, updatable = false)
+    private Instant expiryDate;
 
     @Column(nullable = false)
-    private boolean revoked = false;
+    private boolean revoked;
 
     @Column(name = "user_agent", length = 500)
     private String userAgent;
@@ -49,10 +46,10 @@ public class RefreshToken {
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     public boolean isExpired() {
-        return LocalDateTime.now().isAfter(expiryDate);
+        return !Instant.now().isBefore(expiryDate);
     }
 
     public boolean isValid() {

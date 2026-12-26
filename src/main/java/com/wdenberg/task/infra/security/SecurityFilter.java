@@ -18,18 +18,21 @@ import java.io.IOException;
 public class SecurityFilter extends OncePerRequestFilter {
     private final TokenService tokenService;
     private final RefreshTokenRepository sessions;
-    private final CookieService cookieService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        tokenService.verify(cookieService.getAccessTokenFromCookie(request), "access")
-                .flatMap(session -> sessions.findByJtiAndUserId(session.id(), session.userId()))
-                .filter(session -> session.isValid())
-                .ifPresent(session -> {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            chain.doFilter(request, response);
+            return;
+        }
+        tokenService.verify(header.substring(7)).flatMap(jwt -> sessions.findByIdAndUserId(jwt.id(), jwt.userId()))
+                .filter(session -> session.isValid()).ifPresent(session -> {
                     var user = session.getUser();
-                    SecurityContextHolder.getContext().setAuthentication(
-                            new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
+                    var auth = UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities());
+                    auth.setDetails(new TokenService.Session(user.getId(), session.getId()));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
                 });
         chain.doFilter(request, response);
     }

@@ -2,7 +2,7 @@ package com.wdenberg.task.domain.model;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -29,11 +29,11 @@ public class Subtask {
     private boolean completed;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @PrePersist
     protected void onCreate(){
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = Instant.now();
         // O boolean primitivo no Java já inicializa como false,
         // mas o banco de dados já garante o DEFAULT FALSE de qualquer forma.
     }
