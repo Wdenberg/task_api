@@ -24,7 +24,7 @@ services:
 
   # 2. Serviço da Nossa API Spring Boot 4
   todo-api:
-    image: wdenberg/task-api:0.0.6
+    image: wdenberg/task-api:0.0.7
     container_name: todo-api-java21
     restart: on-failure
     ports:
