@@ -1,6 +1,7 @@
 package com.wdenberg.task.exception;
 
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,16 @@ public class GlobalExeceptionHendler  {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ProblemDetail uploadTooLarge() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "O arquivo deve ter no máximo 15 MB.");
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public ResponseEntity<ProblemDetail> tooManyLoginAttempts(TooManyLoginAttemptsException exception) {
+        long minutes = Math.ceilDiv(exception.getRetryAfterSeconds(), 60L);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+                        "Muitas tentativas de login. Tente novamente em " + minutes
+                                + (minutes == 1 ? " minuto." : " minutos.")));
     }
 
     @ExceptionHandler(TaskNotFoundException.class)

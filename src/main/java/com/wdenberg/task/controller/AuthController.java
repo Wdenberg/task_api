@@ -5,6 +5,7 @@ import com.wdenberg.task.dto.AuthenticationRequest;
 import com.wdenberg.task.dto.RegisterRequest;
 import com.wdenberg.task.dto.TokenResponse;
 import com.wdenberg.task.infra.security.CookieService;
+import com.wdenberg.task.infra.security.LoginAttemptLimiter;
 import com.wdenberg.task.infra.security.TokenService;
 import org.springframework.security.core.Authentication;
 import com.wdenberg.task.service.AuthService;
@@ -31,12 +32,15 @@ public class AuthController {
     private final AuthService auth;
     private final RefreshTokenService sessions;
     private final CookieService cookies;
+    private final LoginAttemptLimiter limiter;
 
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@RequestBody @Valid AuthenticationRequest request,
             HttpServletRequest http, HttpServletResponse response) {
-        return issued(auth.login(request, limit(http.getHeader("User-Agent"), 500),
-                limit(http.getRemoteAddr(), 45), limit(http.getHeader("X-Device-Name"), 200)), response);
+        String ip = limit(http.getRemoteAddr(), 45);
+        var tokens = limiter.attempt(request.email(), ip, () -> auth.login(request,
+                limit(http.getHeader("User-Agent"), 500), ip, limit(http.getHeader("X-Device-Name"), 200)));
+        return issued(tokens, response);
     }
 
     private String limit(String value, int length) {

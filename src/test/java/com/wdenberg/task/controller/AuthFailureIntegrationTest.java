@@ -79,6 +79,25 @@ class AuthFailureIntegrationTest {
     }
 
     @Test
+    void repeatedWrongPasswordsBlockOnlyThatAccount() throws Exception {
+        for (String name : new String[]{"alvo", "outro"}) {
+            assertEquals(200, post("/api/v1/auth/register", "{\"name\":\"Conta\",\"email\":\"" + name
+                    + "@example.com\",\"password\":\"Senha123!\"}").statusCode());
+        }
+        String correct = "{\"email\":\"alvo@example.com\",\"password\":\"Senha123!\"}";
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, post("/api/v1/auth/login", correct.replace("Senha123!", "errada")).statusCode());
+        }
+
+        var blocked = post("/api/v1/auth/login", correct);
+
+        assertEquals(429, blocked.statusCode());
+        assertTrue(Long.parseLong(blocked.headers().firstValue("Retry-After").orElseThrow()) > 800);
+        assertTrue(blocked.body().contains("15 minutos"), blocked.body());
+        assertEquals(200, post("/api/v1/auth/login", correct.replace("alvo", "outro")).statusCode());
+    }
+
+    @Test
     void malformedJsonReturns400AndProtectedRoutesStay401() throws Exception {
         assertEquals(400, post("/api/v1/auth/login", "{").statusCode());
         assertEquals(401, send(request("/api/v1/users/profile")).statusCode());

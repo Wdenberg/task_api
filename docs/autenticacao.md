@@ -28,6 +28,12 @@ BCrypt, CORS com origens explícitas, CSRF, Flyway, gestão de dispositivos e bl
 
 Credenciais inválidas, acesso expirado e refresh recusado retornam 401. Acesso negado e CSRF inválido retornam 403. Os handlers de segurança usam `application/problem+json`. Rejeições de origem durante o preflight são processadas pelo filtro CORS do Spring. [RFC 9457, sucessora da RFC 7807](https://www.rfc-editor.org/rfc/rfc9457.html)
 
+### Limite de tentativas de login
+
+Cinco senhas incorretas para o mesmo e-mail e IP, ou 50 para a mesma conta somando todos os IPs, bloqueiam novas tentativas por 15 minutos a partir da última falha contada. Durante o bloqueio, até a senha correta recebe 429, com `Retry-After` em segundos e o motivo em `detail`. Um login bem-sucedido zera os contadores. Falhas internas não contam. E-mails inexistentes seguem a mesma regra, para não revelar quais contas existem.
+
+Ajuste com `LOGIN_MAX_ATTEMPTS`, `LOGIN_MAX_ATTEMPTS_PER_ACCOUNT` e `LOGIN_ATTEMPT_WINDOW`. Os contadores ficam na memória de cada instância e zeram ao reiniciar. Com várias réplicas, use um armazenamento compartilhado. Atrás de um proxy que não repassa o endereço do cliente de forma confiável, todos têm o mesmo IP, e o limite menor passa a valer por conta.
+
 ## 3. Código completo por arquivo
 
 - **Persistência** — [RefreshToken.java](../src/main/java/com/wdenberg/task/domain/model/RefreshToken.java), [User.java](../src/main/java/com/wdenberg/task/domain/model/User.java), [RefreshTokenRepository.java](../src/main/java/com/wdenberg/task/domain/repository/RefreshTokenRepository.java), [UserRepository.java](../src/main/java/com/wdenberg/task/domain/repository/UserRepository.java).

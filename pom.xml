@@ -123,6 +123,12 @@
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 
+		<!-- Contadores em memória do limite de tentativas de login -->
+		<dependency>
+			<groupId>com.github.ben-manes.caffeine</groupId>
+			<artifactId>caffeine</artifactId>
+		</dependency>
+
 		<!-- Biblioteca para manipulação de JWT (Auth0) -->
 		<dependency>
 			<groupId>com.auth0</groupId>
