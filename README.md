@@ -46,7 +46,7 @@ A maneira mais fácil e rápida de rodar. Um único comando subirá o banco de d
 1. Copie `.env.example` para `.env` e configure as credenciais e uma chave `JWT_SECRET` aleatória de pelo menos 32 bytes.
 2. Na raiz do projeto, execute o comando de orquestração:
    ```bash
-   docker compose up --build -d
+   docker compose up -d
    ```
 
 ### Opção 2: Via Maven Local (Para Desenvolvimento)
